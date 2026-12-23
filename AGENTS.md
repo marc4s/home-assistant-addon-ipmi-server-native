@@ -8,8 +8,8 @@ Home Assistant add-on repository that ships an **IPMItool HTTP server**. The ser
 
 Fork of [ateodorescu/home-assistant-addons](https://github.com/ateodorescu/home-assistant-addons) at `v2.7.10`, synced via `upstream`. This fork ships only the Home Assistant add-on — no standalone image.
 
-| Path                 | Purpose                                                           |
-| -------------------- | ----------------------------------------------------------------- |
+| Path                  | Purpose                                                           |
+| --------------------- | ----------------------------------------------------------------- |
 | `ipmi-server-native/` | Home Assistant add-on (hassio-addons base 21, s6, nginx, PHP-FPM) |
 
 Published image:
