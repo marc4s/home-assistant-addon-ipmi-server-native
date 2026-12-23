@@ -6,17 +6,17 @@ Guidance for AI agents working in this repository.
 
 Home Assistant add-on repository that ships an **IPMItool HTTP server**. The server wraps `ipmitool`, exposes JSON endpoints, and is consumed by the companion integration [home-assistant-ipmi](https://github.com/ateodorescu/home-assistant-ipmi).
 
-Two deployables share the same Symfony app:
+Fork of [ateodorescu/home-assistant-addons](https://github.com/ateodorescu/home-assistant-addons) at `v2.7.10`, synced via `upstream`. This fork ships only the Home Assistant add-on — no standalone image.
 
-| Path                      | Purpose                                                           |
-| ------------------------- | ----------------------------------------------------------------- |
-| `ipmi-server/`            | Home Assistant add-on (hassio-addons base 21, s6, nginx, PHP-FPM) |
-| `ipmi-server-standalone/` | Standalone Docker image (php-fpm-alpine + supervisor + nginx)     |
+| Path                 | Purpose                                                           |
+| -------------------- | ----------------------------------------------------------------- |
+| `ipmi-server-native/` | Home Assistant add-on (hassio-addons base 21, s6, nginx, PHP-FPM) |
 
-Published images:
+Published image:
 
-- Add-on: `ghcr.io/ateodorescu/ipmi-server/{arch}`
-- Standalone: `ghcr.io/ateodorescu/ipmi-server-standalone` (`linux/amd64`, `linux/arm64`)
+- Add-on: `ghcr.io/marc4s/ipmi-server-native/{arch}`
+
+**Native variant:** `ipmitool` comes from the Alpine distro package (`ipmitool~1.8.19`, `lanplus` verified at build time), not a source build. That is the whole difference from the `home-assistant-addon-ipmi-server` fork; the Symfony app (`ipmi-server-native/rootfs/app`) must stay in sync with it except for `Dockerfile`/`config.yaml` identity. Do not build `ipmitool` from source here.
 
 ## Backward compatibility (mandatory)
 
@@ -39,7 +39,7 @@ If a change cannot be made without breaking existing clients, do not ship it.
 .
 ├── repository.yaml              # HA add-on repository metadata
 ├── RELEASING.md                 # Release process
-├── ipmi-server/
+├── ipmi-server-native/
 │   ├── config.yaml              # Add-on version, ports, options, image
 │   ├── Dockerfile               # Multi-stage build; composer install at image build
 │   ├── build.yaml               # Arch base images
@@ -48,23 +48,19 @@ If a change cannot be made without breaking existing clients, do not ship it.
 │   └── rootfs/
 │       ├── app/                 # Symfony 6.3 application (source of truth for API)
 │       └── etc/                 # nginx, php-fpm, s6 service run scripts
-└── ipmi-server-standalone/
-    ├── Dockerfile               # Copies `ipmi-server/rootfs/app` into image
-    ├── nginx.conf
-    └── supervisord.conf
 ```
 
 ## Application stack
 
 - **PHP**: `>=8.4` in Composer; runtime in Docker is **PHP 8.4**
 - **Framework**: Symfony 8.1 (FrameworkBundle, Process, Routing, Console)
-- **Entry point**: `ipmi-server/rootfs/app/public/index.php` → `App\Kernel`
+- **Entry point**: `ipmi-server-native/rootfs/app/public/index.php` → `App\Kernel`
 - **Business logic**: almost entirely in `App\Controller\IpmiController`
-- **Routes**: YAML in `ipmi-server/rootfs/app/config/routes.yaml` (not attributes)
+- **Routes**: YAML in `ipmi-server-native/rootfs/app/config/routes.yaml` (not attributes)
 - **Process execution**: `Symfony\Component\Process\Process` with 50s timeout
 - **Vendor**: not committed; installed during Docker build (`composer install`)
 
-PSR-4: `App\` → `ipmi-server/rootfs/app/src/`
+PSR-4: `App\` → `ipmi-server-native/rootfs/app/src/`
 
 ## HTTP API
 
@@ -78,7 +74,7 @@ Default host port mapping (add-on): container `80` → host `9595`. Ingress is a
 | `/command`                                                              | `command`             | Raw `ipmitool` via `params` query string      |
 | `/power_on` `/power_off` `/power_cycle` `/power_reset` `/soft_shutdown` | chassis power helpers |                                               |
 
-Ingress Open Web UI entry: `ingress_entry: ui` in `ipmi-server/config.yaml` (opens `/ui`).
+Ingress Open Web UI entry: `ingress_entry: ui` in `ipmi-server-native/config.yaml` (opens `/ui`).
 
 Common query params for IPMI connection: `host`, `port` (default `623`), `user`, `password`, `interface` (`lanplus`/`lan`/`imb`/`open`; empty = auto-try), `kg_key`, `privilege_level`, `extra`.
 
@@ -94,13 +90,13 @@ Responses are JSON. The HA integration depends on this shape **and** on the mean
 - Interface auto-detection loops over `$ipmiTypes` when `interface` is empty — preserve that behavior.
 - Sensor parsing currently uses `sdr list full` (+ optional DCMI power). `extractFromSensorCommand` exists but is unused; do not remove without checking compatibility.
 - Routes live in `config/routes.yaml`; wire new endpoints there and in `IpmiController`.
-- Do not vendor-commit `ipmi-server/rootfs/app/vendor/`.
+- Do not vendor-commit `ipmi-server-native/rootfs/app/vendor/`.
 - Pin nginx/apk package versions carefully in the add-on `Dockerfile` (HA VM installs have broken on unpinned nginx before). Pin by upstream version with `~X.Y.Z`, not an exact `=X.Y.Z-rN`: Alpine keeps only the latest `-rN` of a stable-branch package, so exact pins vanish and break the build.
-- Standalone image must stay in sync with app changes under `ipmi-server/rootfs/app` (it copies that tree).
+- This fork has no standalone image; all app changes live under `ipmi-server-native/rootfs/app`.
 
 ## YAML / yamllint / Prettier
 
-CI runs both **yamllint** (`.yamllint`) and **Prettier** (`creyD/prettier_action` via hassio-addons CI). **All** YAML is checked, including Symfony files under `ipmi-server/rootfs/app/config/` (not only add-on `config.yaml` / workflows). Markdown and `composer.json` are also Prettier-checked.
+CI runs both **yamllint** (`.yamllint`) and **Prettier** (`creyD/prettier_action` via hassio-addons CI). **All** YAML is checked, including Symfony files under `ipmi-server-native/rootfs/app/config/` (not only add-on `config.yaml` / workflows). Markdown and `composer.json` are also Prettier-checked.
 
 When creating or editing YAML, follow these rules (errors fail CI):
 
@@ -114,7 +110,7 @@ When creating or editing YAML, follow these rules (errors fail CI):
 - `truthy` is an error: bare `yes`/`no`/`on`/`off`/`true`/`false` as unquoted values are flagged in some contexts — quote them or use `# yamllint disable-line rule:truthy` (as in GitHub workflow `on:` keys).
 - Line length is a **warning** at 120 chars (non-breakable words/inline mappings allowed).
 
-Prettier reads `ipmi-server/rootfs/app/.editorconfig`. Keep `*.{yaml,yml}` at `indent_size = 2` there so Prettier and yamllint agree (PHP/JSON may stay at 4).
+Prettier reads `ipmi-server-native/rootfs/app/.editorconfig`. Keep `*.{yaml,yml}` at `indent_size = 2` there so Prettier and yamllint agree (PHP/JSON may stay at 4).
 
 Validate locally before pushing:
 
@@ -127,24 +123,23 @@ npx prettier@3.9.6 --check "**/*.{js,md,yaml,yml,json}"
 
 ## Local Symfony work
 
-App root: `ipmi-server/rootfs/app`
+App root: `ipmi-server-native/rootfs/app`
 
 ```bash
 composer install
 php bin/console
 ```
 
-There is no test suite checked in yet (`App\Tests\` is reserved in Composer). If adding tests, place them under `ipmi-server/rootfs/app/tests/`.
+There is no test suite checked in yet (`App\Tests\` is reserved in Composer). If adding tests, place them under `ipmi-server-native/rootfs/app/tests/`.
 
 ## CI / release
 
 - CI: `.github/workflows/ci.yaml` → local lint jobs (app linter with `community: false`, Hadolint, Shellcheck, YAMLLint via `.yamllint`, Prettier, JSON lint). It replaces the shared `hassio-addons` addon CI, whose community linter requires `version: "dev"` and does not fit this single-branch repo.
 - Deploy add-on: `.github/workflows/deploy.yaml` on release (tags `:X.Y.Z` and `:stable`) / successful CI on `main` (tags `:edge` and `:<sha>`)
-- Standalone image: `.github/workflows/docker-standalone.yaml` on `main` and `v*` tags (`linux/amd64` + `linux/arm64`; native ARM runner)
 
 Full workflow: `RELEASING.md`. Agents must follow the **version** rules below.
 
-### Add-on `version` in `ipmi-server/config.yaml`
+### Add-on `version` in `ipmi-server-native/config.yaml`
 
 Home Assistant Supervisor reads this field from `main`: it is the version shown in the add-on store **and** the image tag it pulls (`<image>:<version>`, see `image:` in `config.yaml`). It is not rewritten by CI.
 
@@ -152,8 +147,8 @@ Home Assistant Supervisor reads this field from `main`: it is the version shown 
 
 **Release checklist (agents):**
 
-1. Update `ipmi-server/CHANGELOG.md` for the release.
-2. Set `version: "X.Y.Z"` in `ipmi-server/config.yaml` **and** update `ADDON_VERSION` in `ipmi-server/rootfs/app/src/Controller/IpmiController.php` to the same semver (exposed in API responses and the web UI). Do this in the release commit, not in feature PRs.
+1. Update `ipmi-server-native/CHANGELOG.md` for the release.
+2. Set `version: "X.Y.Z"` in `ipmi-server-native/config.yaml` **and** update `ADDON_VERSION` in `ipmi-server-native/rootfs/app/src/Controller/IpmiController.php` to the same semver (exposed in API responses and the web UI). Do this in the release commit, not in feature PRs.
 3. Commit and push to `main`.
 4. Publish a GitHub release:
    - **Tag:** `vX.Y.Z` (with a leading `v`, e.g. `v2.6.0` — **not** bare `2.6.0`; must match config semver).
@@ -172,6 +167,6 @@ Keep `config.yaml` `version` and `IpmiController::ADDON_VERSION` in sync wheneve
 
 ## Docs to update when behavior changes
 
-- `ipmi-server/README.md` / `DOCS.md` for user-facing usage
-- `ipmi-server/CHANGELOG.md` for released changes
+- `ipmi-server-native/README.md` / `DOCS.md` for user-facing usage
+- `ipmi-server-native/CHANGELOG.md` for released changes
 - `RELEASING.md` only if the release workflow itself changes

@@ -2,7 +2,7 @@
 ARG BUILD_FROM=ghcr.io/hassio-addons/base:21.0.0
 
 # 2. Define the composer stage
-FROM composer:2.8.5 AS composer_stage
+FROM composer:2.11.1 AS composer_stage
 
 # 3. Start the main build using the ARG (it is now globally available)
 # hadolint ignore=DL3006
@@ -18,59 +18,16 @@ ENV S6_CMD_WAIT_FOR_SERVICES=1 \
 # Set shell
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# Build ipmitool from source so we control OpenSSL/lanplus linking.
-# Do NOT use --enable-internal-md5: that makes configure skip libcrypto and
-# disables the lanplus (IPMI v2 / RMCP+) interface entirely.
-# Build before php84-openssl is installed so Alpine OpenSSL headers/libs are
-# not confused by the PHP extension stack during configure/link.
-# musl/OpenSSL are upgraded to whatever the Alpine 3.24 repo currently ships
-# rather than pinned to an exact -rN: Alpine keeps only the latest build of a
-# stable-branch package, so exact pins (3.5.8-r0, 3.5.9-r1, ...) disappear and
-# break the build. The base image's older musl/OpenSSL would otherwise conflict
-# with musl-dev/openssl-dev from build-base.
-# hadolint ignore=DL3003,DL3018
-RUN apk update && \
-    apk add --no-cache --upgrade \
-        musl \
-        libcrypto3 \
-        libssl3 \
-        readline \
-        ncurses \
-        libgcc && \
-    apk add --no-cache --virtual .ipmitool-build \
-        build-base \
-        automake \
-        autoconf \
-        libtool \
-        openssl-dev \
-        readline-dev \
-        ncurses-dev \
-        curl \
-        patch && \
-    curl -fsSL -o /tmp/ipmitool.tar.gz \
-        "https://github.com/ipmitool/ipmitool/archive/refs/tags/IPMITOOL_1_8_19.tar.gz" && \
-    mkdir -p /tmp/ipmitool && \
-    tar -xzf /tmp/ipmitool.tar.gz -C /tmp/ipmitool --strip-components=1 && \
-    cd /tmp/ipmitool && \
-    curl -fsSL -o /tmp/iana.patch \
-        "https://github.com/ipmitool/ipmitool/commit/1edb0e27e44196d1ebe449aba0b9be22d376bcb6.patch" && \
-    patch -p1 < /tmp/iana.patch && \
-    ./bootstrap && \
-    ./configure \
-        --prefix=/usr \
-        --bindir=/usr/sbin \
-        --enable-intf-lan \
-        --enable-intf-lanplus \
-        --enable-intf-open \
-        --disable-intf-usb \
-        --disable-internal-md5 && \
-    make -j"$(nproc)" && \
-    make install && \
+# Native variant: use the Alpine distro ipmitool package instead of
+# building from source (see home-assistant-addon-ipmi-server for the
+# source-built variant). `~1.8.19` pins the upstream version but accepts
+# any Alpine rebuild (-rN), since Alpine drops older -rN builds.
+# Verify the lanplus interface is present; use grep without -q so the
+# pipe does not SIGPIPE (pipefail) when the match is found early.
+# hadolint ignore=DL3018
+RUN apk add --no-cache ipmitool~1.8.19 && \
     ipmitool -V && \
-    (ipmitool -h 2>&1 || true) | grep -Fq 'lanplus' && \
-    cd / && \
-    rm -rf /tmp/ipmitool /tmp/ipmitool.tar.gz /tmp/iana.patch && \
-    apk del .ipmitool-build && \
+    (ipmitool -h 2>&1 || true) | grep -F 'lanplus' >/dev/null && \
     echo "ipmitool lanplus interface OK"
 
 # `~X.Y.Z` pins the upstream version but accepts any Alpine rebuild (-rN),
