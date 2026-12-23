@@ -1,6 +1,6 @@
 ---
 name: "IPMItool server native"
-version: "2.7.10"
+version: "dev"
 slug: "ipmi-server-native"
 description: "IPMItool server native"
 url: "https://github.com/marc4s/home-assistant-addon-ipmi-server-native"
