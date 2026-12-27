@@ -1,8 +1,8 @@
 ---
-name: "IPMItool server native"
+name: "IPMItool server native - marc4s"
 version: "dev"
 slug: "ipmi-server-native"
-description: "IPMItool server native"
+description: "IPMItool server native - marc4s"
 url: "https://github.com/marc4s/home-assistant-addon-ipmi-server-native"
 arch:
   - aarch64
