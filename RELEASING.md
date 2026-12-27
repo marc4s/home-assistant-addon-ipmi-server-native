@@ -25,7 +25,9 @@ last released semver.
 - Push to `main` (or open a PR). CI lints and builds both architectures
   without pushing.
 - Successful CI on `main` triggers Deploy: images tagged `:edge` and
-  `:<short-sha>`. Released tags are never overwritten.
+  `:<short-sha>`, then re-tagged as `:dev` by the `dev` job — the tag
+  the app store / Supervisor pulls, since `config.yaml` keeps
+  `version: "dev"`. Released tags are never overwritten.
 
 ## 2. Release
 
@@ -43,10 +45,8 @@ last released semver.
 
 There is no post-release step.
 
-## Known issue
+## Notes
 
-The shared CI Shellcheck job checks the execline `services.d/*/finish`
-scripts as bash and fails with parse errors. Until that is fixed upstream
-or the finish scripts are converted (and s6 shutdown behaviour tested),
-expect the Shellcheck job to be red. The `sync/upstream-2.7.10` branch
-keeps the local CI, which ignores `finish`.
+The `services.d/*/finish` scripts are bash (converted from execline),
+because the shared CI Shellcheck job checks them as bash. Do not revert
+them to execline without testing s6 shutdown behaviour. See `AGENTS.md`.

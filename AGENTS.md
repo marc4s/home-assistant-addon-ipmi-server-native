@@ -135,7 +135,7 @@ There is no test suite checked in yet (`App\Tests\` is reserved in Composer). If
 ## CI / release
 
 - CI: `.github/workflows/ci.yaml` → shared `hassio-addons/workflows` `addon-ci.yaml@main` (app linter `community: true`, Hadolint, Shellcheck, YAMLLint, Prettier, zizmor, per-arch build test).
-- Deploy: `.github/workflows/deploy.yaml` → shared `addon-deploy.yaml@main` (GHCR build/push + multi-arch manifest; `edge` on `main`, `stable`/`beta` on releases). Requires a `DISPATCH_TOKEN` secret (PAT, repo scope). Single-repo layout: all repository inputs point at this repo.
+- Deploy: `.github/workflows/deploy.yaml` → shared `addon-deploy.yaml@main` (GHCR build/push + multi-arch manifest; `edge` on `main`, `stable`/`beta` on releases), plus a `dev` job that re-tags the `:edge` images as `:dev` after every successful `main` deploy — the Supervisor pulls `<image>:<version>` and `config.yaml` keeps `version: "dev"`, so `:dev` is what makes the add-on installable from the app store. Requires a `DISPATCH_TOKEN` secret (PAT, repo scope). Single-repo layout: all repository inputs point at this repo.
 
 The `services.d/*/finish` scripts are bash (converted from execlineb, behaviour preserved) because the shared CI Shellcheck job checks them as bash. Do not revert them to execlineb, and do not change their exit-code conditions without testing s6 shutdown behaviour. See `ACTIONS.md` for the pipeline and `DISPATCH_TOKEN` setup.
 

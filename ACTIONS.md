@@ -2,10 +2,10 @@
 
 This repository uses the Home Assistant (hassio-addons) shared workflows:
 
-| Workflow | File                            | What it does                                                                                                                                                                                                                                                                                                                  |
-| -------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CI       | `.github/workflows/ci.yaml`     | Calls `hassio-addons/workflows/.github/workflows/addon-ci.yaml@main`: app linter (`community: true`), Hadolint, JSON lint, Shellcheck, YAMLLint, Prettier, zizmor, and a build test for every architecture (`amd64`, `aarch64`). Runs on pushes, PRs and manual dispatch.                                                     |
-| Deploy   | `.github/workflows/deploy.yaml` | Calls `hassio-addons/workflows/.github/workflows/addon-deploy.yaml@main`: builds and pushes `ghcr.io/marc4s/ipmi-server-native/{arch}` and creates the multi-arch manifest. Runs after successful CI on `main` (tags `:edge` and `:<short-sha>`) and on GitHub releases (tags `:X.Y.Z` and `:stable`; pre-releases: `:beta`). |
+| Workflow | File                            | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI       | `.github/workflows/ci.yaml`     | Calls `hassio-addons/workflows/.github/workflows/addon-ci.yaml@main`: app linter (`community: true`), Hadolint, JSON lint, Shellcheck, YAMLLint, Prettier, zizmor, and a build test for every architecture (`amd64`, `aarch64`). Runs on pushes, PRs and manual dispatch.                                                                                                                                                                                                                                                                             |
+| Deploy   | `.github/workflows/deploy.yaml` | Calls `hassio-addons/workflows/.github/workflows/addon-deploy.yaml@main`: builds and pushes `ghcr.io/marc4s/ipmi-server-native/{arch}` and creates the multi-arch manifest. Runs after successful CI on `main` (tags `:edge` and `:<short-sha>`) and on GitHub releases (tags `:X.Y.Z` and `:stable`; pre-releases: `:beta`). A follow-up `dev` job re-tags the `:edge` images as `:dev` after every successful `main` deploy — the tag the Supervisor/app store pulls, because `config.yaml` keeps `version: "dev"` (the shared linter requires it). |
 
 The build and manifest jobs use the built-in `GITHUB_TOKEN`. Only the
 `publish-edge` / `publish-beta` / `publish-stable` jobs use
@@ -18,7 +18,9 @@ reusable workflow fail validation before any job runs.
 
 `ipmi-server-native/config.yaml` on `main` always carries `version: "dev"`
 (the shared app linter rejects anything else). The real version comes
-from the GitHub release tag. See `RELEASING.md`.
+from the GitHub release tag. The Supervisor installs `<image>:<version>`,
+i.e. `:dev`, which is why the Deploy workflow re-tags `:edge` as `:dev`
+after every successful `main` build. See `RELEASING.md`.
 
 ## 1. Create the PAT (fine-grained, recommended)
 
@@ -69,7 +71,10 @@ Add the secrets **before** pushing `deploy.yaml` to `main`. Then:
 1. Push a commit to `main` — CI runs first.
 2. On CI success, Deploy runs and pushes `:edge` / `:<sha>` images to
    GHCR.
-3. Publish a GitHub release (`vX.Y.Z`) to get `:X.Y.Z` / `:stable`.
+3. The `dev` job then re-tags `:edge` as `:dev` — the tag the app
+   store / Supervisor installs, since `config.yaml` carries
+   `version: "dev"`.
+4. Publish a GitHub release (`vX.Y.Z`) to get `:X.Y.Z` / `:stable`.
 
 ## Troubleshooting
 
@@ -81,6 +86,11 @@ Add the secrets **before** pushing `deploy.yaml` to `main`. Then:
 - **Deploy does not run after a push** — Deploy triggers on
   `workflow_run` of CI on `main` only, and only when CI succeeded.
   Pushes to other branches run CI only.
+- **Store install fails with a 404 on `:dev`** — the `dev` job runs
+  only after a successful Deploy following a `main` push. Check the
+  latest Deploy run: the `🏷️ Tag edge images as dev` job must be
+  green. If the last successful `main` deploy predates this job,
+  re-run the latest CI workflow on `main` to repopulate `:dev`.
 - **Leaked token** — avatar → **Settings** → **Developer settings** →
   **Personal access tokens** → select it → **Revoke**, then generate a
   replacement and update the secret in both repos.

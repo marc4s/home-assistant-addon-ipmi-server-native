@@ -1,5 +1,6 @@
 ## Unreleased
 
+- CI: the Deploy workflow now re-tags the `:edge` images as `:dev` after every successful `main` deploy. The shared pipeline never pushed `:dev`, but `config.yaml` must keep `version: "dev"` (shared app linter) and the Supervisor pulls `<image>:<version>` — without `:dev` the add-on could not be installed from the Home Assistant app store
 - Fix image build: Alpine 3.24 dropped `nginx 1.30.8` / `php84 8.4.28` (now `1.30.9` / `8.4.29`), so the `~` pins no longer matched (`~` is a prefix match, not a minimum). Bumped to `nginx~1.30.9` / `php84*~8.4.29`
 - Sync with upstream `v2.7.10` (per-type SDR fallback incl. `Other`, crash-aware cipher handling, PHP 8.4.28, unpinned Alpine rebuilds)
 - Native `ipmitool`: use the Alpine distro package (`ipmitool~1.8.19`, any `-rN` rebuild) instead of an exact `=1.8.19-r1` pin, and verify `lanplus` at build time

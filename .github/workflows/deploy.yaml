@@ -9,6 +9,13 @@ name: Deploy
 # instead of failing on missing repository-edge / repository-beta
 # repos. A `DISPATCH_TOKEN` secret (PAT with repo scope) must exist
 # in this repo's Settings > Secrets and variables > Actions.
+#
+# The shared pipeline never pushes a `:dev` tag, but `config.yaml`
+# must keep `version: "dev"` (shared app linter) and the Supervisor
+# pulls `<image>:<version>` — so the `dev` job below re-tags the
+# fresh `:edge` images as `:dev` after every successful main deploy.
+# That is what makes the add-on installable from the Home Assistant
+# app store.
 # yamllint disable-line rule:truthy
 on:
   release:
@@ -32,3 +39,44 @@ jobs:
       repository_beta: home-assistant-addon-ipmi-server-native
     secrets:
       DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+
+  dev:
+    name: 🏷️ Tag edge images as dev
+    needs: workflows
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: ⤵️ Check out code from GitHub
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up Docker Buildx
+        # docker/setup-buildx-action v4.4.1
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: 🏗 Login to GitHub Container Registry
+        # docker/login-action v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: 🏷️ Retag edge images as dev
+        env:
+          CONFIG_FILE: ipmi-server-native/config.yaml
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          slug="$(yq --no-colors eval '.slug' "${CONFIG_FILE}")"
+
+          for arch in $(yq --no-colors eval '.arch[]' "${CONFIG_FILE}"); do
+            docker buildx imagetools create \
+              --tag "ghcr.io/${OWNER}/${slug}/${arch}:dev" \
+              "ghcr.io/${OWNER}/${slug}/${arch}:edge"
+          done
+
+          docker buildx imagetools create \
+            --tag "ghcr.io/${OWNER}/${slug}:dev" \
+            "ghcr.io/${OWNER}/${slug}:edge"
